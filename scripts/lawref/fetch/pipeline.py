@@ -95,7 +95,9 @@ def known_laws() -> dict[str, set[str]]:
 def is_known(item: LawItem, known: dict[str, set[str]]) -> bool:
     dates = known.get(short_title(item.title), set())
     if not item.publication_date:
-        return "" in dates
+        # 数据源没给公布日期时（flk 的老法规常缺 gbrq），仓库里有同名法规就不重复下载；
+        # 否则会按「名称.md」写出一个和已有带日期文件并存的重复件
+        return bool(dates)
     return item.publication_date in dates or (item.in_effect_date or "") in dates
 
 

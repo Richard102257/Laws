@@ -1,5 +1,6 @@
 """国家法律法规数据库：https://flk.npc.gov.cn"""
 import re
+import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +30,21 @@ DEFAULT_CATEGORIES = (102, 110, 120, 130, 140, 150, 160, 170, 180, 190, 195)
 # 检索方式（searchType）：1 只搜标题，2 是检索页面的默认方式
 TITLE_SEARCH = 1
 DEFAULT_SEARCH = 2
+
+ZIP_MAGIC = b"PK\x03\x04"
+OLE_MAGIC = b"\xd0\xcf\x11\xe0"
+
+
+def _word_path(path: Path) -> Path:
+    """下载接口即使指定 format=docx，个别老法规给的仍是旧版 .doc，按文件头补正扩展名。"""
+    raw = path.open("rb").read(8)
+    want = ".doc" if raw.startswith(OLE_MAGIC) else (".docx" if raw.startswith(ZIP_MAGIC) else None)
+    if want is None or path.suffix.lower() == want:
+        return path
+    fixed = path.with_suffix(want)
+    if not fixed.exists():
+        shutil.copyfile(path, fixed)
+    return fixed
 
 
 @dataclass(frozen=True)
@@ -102,4 +118,4 @@ class NationalLawDatabaseProvider(Provider):
         download_url = (response.get("data") or {}).get("url", "")
         if not download_url:
             raise ValueError("接口没有返回下载地址")
-        return await self.cache.download(download_url, CacheType.WORD)
+        return _word_path(await self.cache.download(download_url, CacheType.WORD))

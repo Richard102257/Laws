@@ -199,38 +199,49 @@ def parse_word(document: _Document, title: str) -> ParsedDocument:
             continue
 
         text = paragraph_text(block)
+
+        def handle(text: str, label: str) -> None:
+            nonlocal note, in_note
+            # 「第一章 总则」中间空一格，「（一）内容」「1.内容」不空
+            sep = "" if re.search(r"[）)、.．]$", label) else " "
+            line = clean(f"{label}{sep}{text.lstrip()}" if label else text)
+            # 空段落会打乱「目录」等按相邻行判断的逻辑
+            if not line:
+                return
+
+            # 标题和题注写在同一段里：「XX条例 （2017年12月1日…」
+            m = re.match(rf"^(.+?)\s*([（(]{DATE_RE}.*)$", line)
+            if not note and m and norm(m.group(1)) == norm(title):
+                content.append(m.group(1))
+                line = m.group(2)
+
+            # 题注
+            if re.match(rf"[（(]{DATE_RE}", line):
+                in_note = True
+            # 题注没有以括号收尾时，遇到「第一条」也算结束，这一行属于正文
+            if in_note and note and is_start_line(line):
+                in_note = False
+
+            if in_note:
+                note += line
+            else:
+                content.append(line)
+
+            # 题注结束
+            if in_note and re.search(r"[）\)]$", line):
+                in_note = False
+            if in_note and re.search(r"目.*录", line):
+                in_note = False
+            if in_note and is_start_line(line):
+                in_note = False
+
+        # WPS 导出的文档会把题注和正文塞进同一段，用软换行分隔，按行拆开处理
+        parts = text.split("\n")
         label = numbering.label(block) if text.strip() else ""
-        # 「第一章 总则」中间空一格，「（一）内容」「1.内容」不空
-        sep = "" if re.search(r"[）)、.．]$", label) else " "
-        line = clean(f"{label}{sep}{text.lstrip()}" if label else text)
-        # 空段落会打乱「目录」等按相邻行判断的逻辑
-        if not line:
-            continue
-
-        # 标题和题注写在同一段里：「XX条例 （2017年12月1日…」
-        m = re.match(rf"^(.+?)\s*([（(]{DATE_RE}.*)$", line)
-        if not note and m and norm(m.group(1)) == norm(title):
-            content.append(m.group(1))
-            line = m.group(2)
-
-        # 题注
-        if re.match(rf"[（(]{DATE_RE}", line):
-            in_note = True
-        # 题注没有以括号收尾时，遇到「第一条」也算结束，这一行属于正文
-        if in_note and note and is_start_line(line):
-            in_note = False
-
-        if in_note:
-            note += line
-        else:
-            content.append(line)
-
-        # 题注结束
-        if in_note and re.search(r"[）\)]$", line):
-            in_note = False
-        if in_note and re.search(r"目.*录", line):
-            in_note = False
-        if in_note and is_start_line(line):
-            in_note = False
+        used = False
+        for part in parts:
+            handle(part, label if not used and part.strip() else "")
+            if part.strip():
+                used = True
 
     return ParsedDocument(title, note, content)
