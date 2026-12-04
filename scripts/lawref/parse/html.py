@@ -16,6 +16,33 @@ _CONTAINERS = ["#UCAP-CONTENT", ".pages_content", ".article", "body"]
 _NOTE = re.compile(rf"^[（(]\s*{DATE_RE}.*[）)]$")
 # 不以日期开头的题注：「（国家旅游局令第22号公布 …自2005年7月3日起施行）」「(中国银行业监督管理委员会令2007年第3号公布…)」
 _UNDATED_NOTE = re.compile(r"^[（(].*(?:公布|发布|印发|施行|实施|令第|修正|修订|通过).*[）)]$")
+# 站点模板文字，不是法规正文
+_BOILERPLATE = re.compile(
+    r"(ICP备|版权所有|Copyright|友情链接|网站地图|联系我们|主办单位|技术支持|无障碍浏览"
+    r"|下载文字版|下载图片版|读屏专用|ALT\+\d|阅读方式|快捷方式|分享到|打印本页|关闭窗口"
+    r"|智能问答|中国政府网|简体版|繁体版|ENGLISH|无障碍阅读|关怀版|用户中心)")
+ARTICLE = re.compile(r"^第[零〇一二三四五六七八九十百千0-9]+条")
+
+
+def _main_container(soup: bs4.BeautifulSoup, title: str = "") -> bs4.Tag:
+    """正文容器：常见选择器找不到时，优先取含标题、条文最多的 div。
+
+    有的站点正文只用 div 排版，直接取最大 div 会把侧边栏、新闻列表一起收进来。
+    """
+    for el in map(soup.select_one, _CONTAINERS):
+        if el is not None:
+            return el
+    divs = [d for d in soup.find_all("div") if len(d.get_text()) > 200]
+    if not divs:
+        return soup.body or soup
+    if title:
+        titled = [d for d in divs if norm(title) in norm(d.get_text())]
+        if titled:
+            return max(titled, key=lambda d: sum(
+                1 for s in d.stripped_strings if ARTICLE.match(clean(s))))
+    with_article = [d for d in divs
+                    if any(ARTICLE.match(clean(s)) for s in d.stripped_strings)]
+    return max(with_article or divs, key=lambda d: len(d.get_text()))
 
 
 def _is_note(line: str) -> bool:
@@ -25,13 +52,10 @@ def _is_note(line: str) -> bool:
 def parse_html(path: Path, title: str | None = None) -> ParsedDocument:
     """title 不传时取页面的 ArticleTitle。"""
     soup = bs4.BeautifulSoup(path.read_bytes(), "html.parser", from_encoding="utf-8")
-    # 有的页面只有正文片段，没有容器，这时用整个 body
-    container = next((el for el in map(soup.select_one, _CONTAINERS) if el is not None), None)
-    if container is None:
-        container = soup.body or soup
     if title is None:
         meta = soup.find("meta", attrs={"name": "ArticleTitle"})
         title = clean(meta["content"]) if meta and meta.get("content") else ""
+    container = _main_container(soup, title)
 
     note = ""
     content = []
@@ -67,6 +91,24 @@ def parse_html(path: Path, title: str | None = None) -> ParsedDocument:
             note = line
             continue
         content.append(line)
+
+    if not content:
+        # 有的站点正文只用 div 排版，一个 p/table 都没有；退到整段文本
+        lines = []
+        for text in container.stripped_strings:
+            line = clean(text)
+            if len(line) < 3 or _BOILERPLATE.search(line):
+                continue
+            # 标题后的题注：「（2025年1月1日…公布 自…起施行）」
+            if not note and _is_note(line):
+                note = line
+                continue
+            lines.append(line)
+        # 去掉结尾的站点模板（页脚链接、阅读方式）；头部只可能多一两行栏目名，不动
+        end = max((i for i, line in enumerate(lines) if ARTICLE.match(line)), default=None)
+        if end is not None:
+            lines = lines[:end + 1]
+        content.extend(lines)
 
     if not title and content:
         title = content[0]
