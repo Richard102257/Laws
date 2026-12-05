@@ -33,7 +33,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 from markdownlite import render, split_document  # noqa: E402
-from lawref.chinamap import render_legend, render_map  # noqa: E402
+from lawref.chinamap import (  # noqa: E402
+    render_legend,
+    render_map,
+    render_province_map,
+)
+from lawref.cities import LABEL_OVERRIDES, cities_of, group_laws, short_city  # noqa: E402
 from lawref.regions import (  # noqa: E402
     MAP_PLACEMENT,
     PROVINCE_REGION,
@@ -935,7 +940,7 @@ def render_region(base: str, packs: list[Pack], categories: list[Category],
     <h1>地方法规</h1>
     <p class="desc">{len(MAP_PLACEMENT)} 个省级行政区，已收录 {len(by_province)} 个
      {f"（待采集 {pending_count} 个）" if pending_count else ""} · {local_total} 部现行有效地方性法规与规章。
-    地图按数量着色，点击省份即可进入该省的分类页；南海诸岛见右下角小图。</p>
+    地图按数量着色，点击省份进入该省，查看地市分布与各地市法规；南海诸岛见右下角小图。</p>
   </div>
   <div class="filter-bar">
     <div class="search">{ICON_SEARCH}<input data-filter type="search" placeholder="筛选省份，如「江苏」「内蒙古」…"></div>
@@ -956,11 +961,69 @@ def render_region(base: str, packs: list[Pack], categories: list[Category],
 
 def render_region_pack(base: str, pack: Pack, categories: list[Category],
                        laws: list[Law]) -> str:
-    """某个省/地区的分类汇总页。"""
+    """某个省/地区的汇总页：地市分布地图 + 按地市的法规列表 + 按分类的树。"""
     items = [category for category in categories if category.pack == pack.name and category.count]
     items.sort(key=lambda category: (category.order is None, category.order or 0, category.folder))
-    listed = sum(1 for law in laws if law.shown and law.pack == pack.name)
+    own = [law for law in laws if law.shown and law.pack == pack.name]
+    listed = len(own)
     region = PROVINCE_REGION.get(pack.province, "")
+    groups, province_count, other_count = group_laws(own, pack.province)
+
+    # 地市地图：地级市按法规数着色，点击地块跳到本页对应分组
+    counts = {name: len(items_) for name, items_ in groups}
+    ids = {name: f"city-{index:02d}" for index, (name, _) in enumerate(groups)}
+    city_map = render_province_map(pack.province, counts, ids=ids)
+    is_municipality = not city_map
+
+    def label_of(name: str) -> str:
+        if name == "__province__":
+            return "全市" if is_municipality else LABEL_OVERRIDES[name]
+        return LABEL_OVERRIDES.get(name, short_city(name))
+
+    chips = "".join(
+        f'<a class="chip chip--city" href="#{ids[name]}" data-filter-item>'
+        f'{esc(label_of(name))}'
+        f'<span class="chip-n">{len(items_)}</span></a>'
+        for name, items_ in groups
+    )
+    if city_map:
+        distribution = f"""
+  <section class="city-map-block" data-reveal>
+    <h2 class="block-title">地市分布</h2>
+    <div class="map-wrap map-wrap--province">
+      {city_map}
+      <div class="map-legend">{render_legend(counts)}</div>
+    </div>
+    <p class="map-note">颜色深浅表示该地市的地方性法规数量；点击地市可跳到下方法规列表。</p>
+    <div class="chip-row chip-row--city">{chips}</div>
+  </section>"""
+    else:
+        distribution = f"""
+  <section class="city-map-block" data-reveal>
+    <h2 class="block-title">法规范围</h2>
+    <p class="desc">直辖市实行市级统一立法，未再按区县细分。</p>
+    <div class="chip-row chip-row--city">{chips}</div>
+  </section>"""
+
+    sections = []
+    for name, items_ in groups:
+        label = label_of(name)
+        rows = paginated_rows(base, items_)
+        sections.append(
+            f'<section class="region-group city-group" id="{ids[name]}" data-filter-group '
+            f'data-reveal><h2>{esc(label)}'
+            f'<span class="badge badge--count">{len(items_)}</span></h2>'
+            f'<div class="law-list">{rows}</div></section>'
+        )
+
+    city_count = len([name for name, _ in groups if not name.startswith("__")])
+    if is_municipality:
+        desc = (f"{esc(region)} · 共 {listed} 部 · {len(items)} 个分类。"
+                "直辖市实行市级统一立法，未再按区县细分。")
+    else:
+        desc = (f"{esc(region)} · 共 {listed} 部，{city_count} 个地市、"
+                f"{province_count} 部省级、{other_count} 部未标注 · {len(items)} 个分类。"
+                "地图按数量着色，点击地市可跳到对应列表。")
     body = f"""
 <main class="container" data-filter-scope>
   <nav class="crumbs">
@@ -970,16 +1033,21 @@ def render_region_pack(base: str, pack: Pack, categories: list[Category],
   </nav>
   <div class="page-head" data-reveal>
     <h1>{esc(pack.label)}</h1>
-    <p class="desc">{esc(region)} · 共 {listed} 部，{len(items)} 个分类。</p>
+    <p class="desc">{desc}</p>
   </div>
   <div class="filter-bar">
-    <div class="search">{ICON_SEARCH}<input data-filter type="search" placeholder="筛选分类…"></div>
+    <div class="search">{ICON_SEARCH}<input data-filter type="search" placeholder="筛选法规或地市，如「南京」「环保」…"></div>
     <div class="chip-row">
       <a class="chip" href="{href(base, "region/index.html")}">返回地方法规</a>
       <a class="chip" href="{href(base, "catalog/index.html")}">分类浏览</a>
     </div>
   </div>
-  <div class="catalog-tree">{catalog_tree(base, items) if items else '<p class="empty">这个地区还没有收录法规</p>'}</div>
+  {distribution}
+  {''.join(sections)}
+  <section class="catalog-block" data-reveal>
+    <h2 class="block-title">按分类浏览</h2>
+    {catalog_tree(base, items) if items else '<p class="empty">这个地区还没有收录法规</p>'}
+  </section>
 </main>
 """
     return shell(base, f"{pack.label} · 中国法律快查手册", body)

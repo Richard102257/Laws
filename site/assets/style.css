@@ -502,6 +502,33 @@ button { font: inherit; color: inherit; }
   margin: 0 0 6px; border-bottom: 1px solid var(--line); padding-bottom: 8px;
 }
 
+/* ---------- 省下地市分布 ---------- */
+
+.block-title {
+  font-family: var(--serif); font-size: 22px; font-weight: 700;
+  margin: 0 0 12px; display: flex; align-items: baseline; gap: 10px;
+}
+.city-map-block { margin-top: 22px; }
+.city-map-block .map-wrap { margin-bottom: 12px; }
+.map-wrap--province .cn-name { font-size: 13px; }
+.map-wrap--province .cn-name--sm { font-size: 11px; }
+.map-wrap--province .cn-count { font-size: 11px; }
+.cn-city path {
+  stroke: #fff; stroke-width: 1; vector-effect: non-scaling-stroke;
+  transition: fill .15s, stroke .15s;
+}
+.cn-city:hover path { stroke: var(--primary); stroke-width: 1.8; }
+.chip-row--city { margin: 4px 0 6px; }
+.chip--city { display: inline-flex; align-items: center; gap: 7px; }
+.chip-n {
+  font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums;
+  background: var(--panel-2, rgba(20, 40, 70, .06));
+  border-radius: 999px; padding: 1px 8px;
+}
+.chip--city:hover .chip-n { color: var(--primary); }
+.catalog-block { margin-top: 34px; padding-top: 22px; border-top: 1px solid var(--line); }
+.catalog-block .catalog-tree { margin-top: 4px; }
+
 /* ---------- 按钮 ---------- */
 
 .btn {

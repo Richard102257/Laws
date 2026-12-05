@@ -17,6 +17,7 @@ from html import escape
 from pathlib import Path
 
 DATA_FILE = Path(__file__).resolve().parent / "data" / "china_geo.json"
+CITY_DATA_FILE = Path(__file__).resolve().parent / "data" / "cities_geo.json"
 
 # 阿尔伯斯等积圆锥投影：标准纬线 27°/45°，中央经线 105°，原点 36°
 _PHI1 = math.radians(27.0)
@@ -248,3 +249,111 @@ def render_legend(counts: Mapping[str, int]) -> str:
         for label, color in legend
     )
     return f'<ul class="cn-legend">{items}</ul>'
+
+
+# ---------- 放大到省：地市地图 ----------
+
+PROVINCE_MAP_WIDTH = 860.0
+
+
+@lru_cache(maxsize=1)
+def _city_geometry() -> dict:
+    """省份 → {code, municipality, cities:[{name, center, rings(经纬度)}]}。"""
+    raw = json.loads(CITY_DATA_FILE.read_text(encoding="utf-8"))
+    out: dict[str, dict] = {}
+    for province, block in raw.items():
+        cities = []
+        for city in block["cities"]:
+            projected = [[_project(x, y) for x, y in ring] for ring in city["rings"]]
+            points = [point for ring in projected for point in ring]
+            box = _bbox(points)
+            if not box:
+                continue
+            cities.append({
+                "name": city["name"],
+                "center": _project(*city["center"]),
+                "box": box,
+                "rings": projected,
+            })
+        everything = [point for city in cities for ring in city["rings"] for point in ring]
+        world = _bbox(everything)
+        assert world
+        scale = PROVINCE_MAP_WIDTH / max(world[2] - world[0], 1e-9)
+
+        def to_map(point: tuple[float, float]) -> tuple[float, float]:
+            return ((point[0] - world[0]) * scale + MARGIN,
+                    (world[3] - point[1]) * scale + MARGIN)
+
+        for city in cities:
+            city["center"] = to_map(city["center"])
+            city["box"] = _bbox([to_map(p) for ring in city["rings"] for p in ring])
+            city["rings"] = [[to_map(p) for p in ring] for ring in city["rings"]]
+        out[province] = {
+            "municipality": bool(block.get("municipality")),
+            "cities": cities,
+            "box": (round((world[2] - world[0]) * scale + MARGIN * 2, 1),
+                    round((world[3] - world[1]) * scale + MARGIN * 2, 1)),
+        }
+    return out
+
+
+def render_province_map(province: str, counts: Mapping[str, int], *,
+                        links: Mapping[str, str] | None = None,
+                        ids: Mapping[str, str] | None = None) -> str:
+    """渲染「某省的地市地图」：颜色按各地市法规数，点击地块跳到本页对应分组。
+
+    ``counts``：地市全名 → 法规数；``links``：地市 → 链接；``ids``：地市 →
+    页内锚点 id（给了就优先用 ``#id``）。直辖市没有地市层级，返回空串。
+    """
+    from .cities import short_city  # 局部导入，避免和 cities 互相依赖
+
+    geo = _city_geometry().get(province)
+    if not geo or geo["municipality"]:
+        return ""
+    cities: list[dict] = geo["cities"]
+    width, height = geo["box"]
+    links = links or {}
+    ids = ids or {}
+
+    non_empty = {name: int(value) for name, value in counts.items() if int(value) > 0}
+    fills, _ = build_scale(non_empty)
+    neutral = PALETTE[0]
+
+    groups = []
+    for city in cities:
+        name = city["name"]
+        count = int(counts.get(name, 0))
+        fill = fills.get(name, neutral if not non_empty else EMPTY_FILL)
+        box = city["box"]
+        big = (box[2] - box[0]) >= 52 and (box[3] - box[1]) >= 34
+        attrs = [
+            'class="cn-city"',
+            f'data-name="{escape(name, quote=True)}"',
+            f'data-count="{count}"',
+        ]
+        inner = [f'<path d="{_path_data(city["rings"])}" fill="{fill}"/>']
+        cx, cy = city["center"]
+        label = escape(short_city(name))
+        small_side = min(box[2] - box[0], box[3] - box[1])
+        if small_side >= 9:
+            label_class = " cn-name--sm" if small_side < 26 else ""
+            inner.append(f'<text class="cn-name{label_class}" x="{round(cx, 1)}" '
+                         f'y="{round(cy, 1)}">{label}</text>')
+        if count and big:
+            inner.append(f'<text class="cn-count" x="{round(cx, 1)}" '
+                         f'y="{round(cy + 15, 1)}">{count}</text>')
+        title = f"{name}：{count} 部" if count else f"{name}：暂无数据"
+        content = f"<title>{escape(title)}</title>" + "".join(inner)
+        target = ids.get(name) or links.get(name)
+        if target:
+            href = f"#{escape(target, quote=True)}" if ids.get(name) else escape(target, quote=True)
+            content = f'<a href="{href}">{content}</a>'
+        groups.append(f"<g {' '.join(attrs)}>{content}</g>")
+
+    svg = (
+        f'<svg class="cn-map cn-map--province" viewBox="0 0 {width} {height}" '
+        f'role="img" aria-label="{escape(province, quote=True)}地市分布图" '
+        f'xmlns="http://www.w3.org/2000/svg">{"".join(groups)}</svg>'
+    )
+    return f'<div class="cn-map-wrap cn-map-wrap--province">{svg}</div>'
+
