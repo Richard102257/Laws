@@ -12,7 +12,7 @@ from lawref.parse.base import ParsedDocument
 from lawref.text import clean, norm
 
 # 正文容器：gov.cn 文章页是 #UCAP-CONTENT
-_CONTAINERS = ["#UCAP-CONTENT", ".pages_content", ".article", "body"]
+_CONTAINERS = ["#UCAP-CONTENT", ".pages_content", ".news_content_style", ".article", "body"]
 _NOTE = re.compile(rf"^[（(]\s*{DATE_RE}.*[）)]$")
 # 不以日期开头的题注：「（国家旅游局令第22号公布 …自2005年7月3日起施行）」「(中国银行业监督管理委员会令2007年第3号公布…)」
 _UNDATED_NOTE = re.compile(r"^[（(].*(?:公布|发布|印发|施行|实施|令第|修正|修订|通过).*[）)]$")
@@ -59,7 +59,10 @@ def parse_html(path: Path, title: str | None = None) -> ParsedDocument:
 
     note = ""
     content = []
-    for node in container.find_all(["p", "table"]):
+    # 有的页面 <p> 没有闭合，整篇正文都套在第一个 <p> 里（司法部的地方政府规章常见），
+    # 逐个 <p> 取只能拿到最后几段，改用整段文本
+    nested = any(p.find("p") for p in container.find_all("p"))
+    for node in ([] if nested else container.find_all(["p", "table"])):
         if node.find_parent("table"):
             continue
         # 有的页面用一个 <p> 包住全文，里面才是逐段的 <p>；外层的文字会和里面重复一遍

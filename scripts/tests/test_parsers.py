@@ -442,6 +442,22 @@ class GovRegulationTest(unittest.TestCase):
         _, _, content = self.html("<p><p>第一条 甲</p><p>第二条 乙</p></p>".replace("<p><p>", "<p><span>x</span><p>"))
         self.assertEqual(content, ["第一条 甲", "第二条 乙"])
 
+    def test_html_unclosed_paragraphs(self):
+        # 司法部地方政府规章的页面 <p> 不闭合，整篇套在第一个 <p> 里
+        html = ('<html><body><div class="news_content_style"><br/>某办法'
+                '<p class="contentarticle">（2023年8月23日某政府令第1号公布 自2023年10月15日起施行）'
+                '<p class="contentarticle">第一章 总则'
+                '<p class="contentarticle">第一条 内容甲。'
+                '<p class="contentarticle">第二条 内容乙。'
+                '</div></body></html>')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "content_1.html"
+            path.write_text(html, encoding="utf-8")
+            title, desc, content = parse_html(path, "某办法")
+        self.assertEqual(title, "某办法")
+        self.assertIn("2023年8月23日", desc)
+        self.assertEqual(content, ["第一章 总则", "第一条 内容甲。", "第二条 内容乙。"])
+
 
 if __name__ == "__main__":
     unittest.main()
