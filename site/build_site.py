@@ -547,14 +547,18 @@ def shell(base: str, title: str, body: str, *, description: str = "",
 {THEME_SCRIPT}
 </script>
 <link rel="stylesheet" href="{asset(base, 'style.css')}">
+<noscript><style>[data-reveal] {{ opacity: 1 !important; transform: none !important; }}
+[data-split] .ch {{ opacity: 1 !important; transform: none !important; filter: none !important; }}</style></noscript>
 </head>
 <body data-base="{esc(base)}" class="{esc(body_class)}">
+<div class="scroll-progress" aria-hidden="true"></div>
 <header class="topbar">
   <div class="topbar-inner">
     <a class="brand" href="{home}"><span class="brand-mark">法</span>法律快查<small>Laws</small></a>
     <nav class="topnav">
       <a href="{href(base, 'catalog/index.html')}">分类浏览</a>
       <a href="{href(base, 'region/index.html')}">地方法规</a>
+      <a href="{href(base, 'cases/index.html')}">典型案例</a>
       <a href="{href(base, 'exam/index.html')}">法考汇编</a>
     </nav>
     <div class="topbar-spacer"></div>
@@ -611,12 +615,8 @@ def render_home(base: str, packs: list[Pack], laws: list[Law], categories: list[
                 stats: dict, recent: list[Law], upcoming: list[Law]) -> str:
     by_level = stats["by_level"]
     stat_defs = [("法律", "法律"), ("行政法规", "行政法规"), ("司法解释", "司法解释"),
-                 ("部门规章", "部门规章"), ("地方性法规", "地方法规"), ("指导案例", "指导案例")]
-    stat_html = "".join(
-        f'<div class="stat"><div class="n">{by_level[level]:,}</div>'
-        f'<div class="l">{label}</div></div>'
-        for level, label in stat_defs if by_level.get(level)
-    )
+                 ("部门规章", "部门规章"), ("地方性法规", "地方法规"),
+                 ("指导案例", "指导案例")]
 
     hot_html = "".join(
         f'<a class="chip hot" href="{href(base, "search/index.html")}?q={quote(word)}">{esc(word)}</a>'
@@ -661,9 +661,12 @@ def render_home(base: str, packs: list[Pack], laws: list[Law], categories: list[
         ("贰", "指导案例", group_href("指导案例"),
          "最高法、最高检与司法行政指导案例，含案名",
          f'{by_level.get("指导案例", 0):,} 部'),
-        ("叁", "法考汇编", href(base, "exam/index.html"),
+        ("叁", "典型案例", href(base, "cases/index.html"),
+         "最高法及各部委发布的典型案例批次，按领域浏览",
+         f'{by_level.get("案例", 0):,} 批'),
+        ("肆", "法考汇编", href(base, "exam/index.html"),
          "按法考科目整理的法规清单", "8 组 · 267 条"),
-        ("肆", "司法解释", group_href("司法解释"),
+        ("伍", "司法解释", group_href("司法解释"),
          "最高法、最高检司法解释与批复",
          f'{by_level.get("司法解释", 0):,} 部'),
     ]
@@ -700,45 +703,72 @@ def render_home(base: str, packs: list[Pack], laws: list[Law], categories: list[
         for law in feed
     ) or '<p class="empty">暂无内容</p>'
 
+    # 首屏右侧数据面板：总量 + 分级数量 + 覆盖范围
+    total = stats["total"]
+    cells = "".join(
+        f'<div class="hp-cell"><dt>{label}</dt>'
+        f'<dd data-counter="{by_level[level]}">{by_level[level]:,}</dd></div>'
+        for level, label in stat_defs if by_level.get(level)
+    )
+    cells += (
+        f'<div class="hp-cell"><dt>典型案例</dt><dd>{by_level.get("案例", 0):,}</dd></div>'
+        f'<div class="hp-cell"><dt>分类</dt><dd data-counter="{stats["categories"]}">{stats["categories"]:,}</dd></div>'
+        f'<div class="hp-cell"><dt>省级地区</dt><dd data-counter="{local_count}">{local_count}</dd></div>'
+    )
+    panel_html = f"""
+  <aside class="hero-panel" data-reveal>
+    <div class="hp-head"><span class="hp-title">数据库概览</span><span class="hp-live"><i></i>每日更新</span></div>
+    <div class="hp-total"><span class="n" data-counter="{total}">{total:,}</span><span class="l">收录法规与案例（部 / 批）</span></div>
+    <dl class="hp-grid">{cells}</dl>
+    <div class="hp-foot"><span>数据截至 {stats["updated"]}</span><a href="{href(base, "catalog/index.html")}">全部分类 →</a></div>
+  </aside>"""
+
     body = f"""
 <main>
   <section class="hero">
-    <p class="eyebrow">公开法律法规数据库 · 每日更新</p>
-    <h1>中国法律快查手册</h1>
-    <p class="lead">收录法律、行政法规、司法解释、部门规章、地方法规与指导案例，按分类浏览，关键词秒搜。</p>
-    <form class="search search--hero" role="search" action="{href(base, "search/index.html")}">
-      {ICON_SEARCH}
-      <input id="search-input" name="q" type="search" placeholder="输入法规名称、关键词，如「劳动合同」「刑法」…" autocomplete="off">
-      <button class="btn btn--primary search-go" type="submit">检索</button>
-    </form>
-    <div class="hot-words"><span class="hw-label">热门</span>{hot_html}</div>
+    <div class="hero-copy">
+      <p class="eyebrow" data-reveal>公开法律法规数据库 · 每日更新</p>
+      <h1 data-split>中国法律快查手册</h1>
+      <p class="lead" data-reveal>收录法律、行政法规、司法解释、部门规章、地方法规、指导案例与典型案例，按分类浏览，关键词秒搜。</p>
+      <form class="search search--hero" role="search" action="{href(base, "search/index.html")}" data-reveal>
+        {ICON_SEARCH}
+        <input id="search-input" name="q" type="search" placeholder="输入法规名称、关键词，如「劳动合同」「刑法」…" autocomplete="off">
+        <button class="btn btn--primary search-go" type="submit">检索</button>
+      </form>
+      <div class="hot-words" data-reveal><span class="hw-label">热门</span>{hot_html}</div>
+      <nav class="hero-quick" aria-label="快速入口" data-reveal>
+        <a href="{href(base, "catalog/index.html")}">全部分类</a>
+        <a href="{href(base, "region/index.html")}">地方法规地图</a>
+        <a href="{href(base, "cases/index.html")}">典型案例</a>
+        <a href="{href(base, "exam/index.html")}">法考汇编</a>
+      </nav>
+    </div>
+    {panel_html}
   </section>
-
-  <section class="stats" aria-label="收录统计">{stat_html}</section>
 
   <div class="home-layout">
     <div class="home-main">
-      <section class="section">
+      <section class="section" data-reveal>
         <div class="fav-panel" id="fav-panel">
           <div class="section-head"><h2>我的收藏</h2></div>
           <div class="row-list" id="fav-list"></div>
         </div>
       </section>
 
-      <section class="section">
+      <section class="section" data-reveal>
         <div class="section-head"><h2>常用法规</h2><a class="more" href="{href(base, "catalog/index.html")}">全部分类 →</a></div>
         <p class="section-hint">最高频的十二部，依使用频次为序；民法典按编拆分收录。</p>
         <ul class="common-list">{common_html}</ul>
       </section>
 
-      <section class="section">
+      <section class="section" data-reveal>
         <div class="section-head"><h2>专题入口</h2></div>
-        <p class="section-hint">四条常用路径，覆盖地域、案例、考试与司法解释。</p>
+        <p class="section-hint">五条常用路径，覆盖地域、案例、考试与司法解释。</p>
         <div class="topic-grid">{topic_html}</div>
       </section>
     </div>
 
-    <aside class="home-rail">
+    <aside class="home-rail" data-reveal>
       <section class="section">
         <div class="section-head"><h2>近期动态</h2><a class="more" href="{href(base, "catalog/index.html")}">更多 →</a></div>
         <div class="tlist">{feed_html}</div>
@@ -838,17 +868,17 @@ def render_catalog(base: str, categories: list[Category], laws: list[Law]) -> st
         total = sum(c.count for c in items)
         anchor = "group-" + str(GROUP_ORDER.index(name)) if name in GROUP_ORDER else "group-other"
         sections.append(
-            f'<section class="catalog-group" id="{anchor}" data-filter-group>'
+            f'<section class="catalog-group" id="{anchor}" data-filter-group data-reveal>'
             f'<h2>{esc(name)} <span class="badge badge--count">{total}</span></h2>'
             f'<div class="catalog-tree">{catalog_tree(base, items)}</div></section>'
         )
     body = f"""
-<main class="container">
-  <div class="page-head">
+<main class="container" data-filter-scope>
+  <div class="page-head" data-reveal>
     <h1>分类浏览</h1>
     <p class="desc">按分组和目录浏览全部收录法规。</p>
   </div>
-  <div class="filter-bar" data-filter-scope>
+  <div class="filter-bar">
     <div class="search">{ICON_SEARCH}<input data-filter type="search" placeholder="筛选分类，如「教育部」「检察」…"></div>
     <div class="chip-row">
       <a class="chip" href="{href(base, "index.html")}">返回首页</a>
@@ -890,30 +920,30 @@ def render_region(base: str, packs: list[Pack], categories: list[Category],
             f'<span class="badge badge--count">待采集</span></div>'
             for name in missing
         )
-        sections.append(f'<section class="region-group"><h2>{esc(region)}</h2>'
+        sections.append(f'<section class="region-group" data-reveal><h2>{esc(region)}</h2>'
                         f'<div class="law-list">{with_data}{pending}</div></section>')
 
     local_total = sum(pack.count for pack in by_province.values())
     pending_count = len(MAP_PLACEMENT) - len(by_province)
     body = f"""
-<main class="container">
+<main class="container" data-filter-scope>
   <nav class="crumbs">
     <a href="{href(base, "index.html")}">首页</a><span class="sep"></span>
     <span>地方法规</span>
   </nav>
-  <div class="page-head">
+  <div class="page-head" data-reveal>
     <h1>地方法规</h1>
     <p class="desc">{len(MAP_PLACEMENT)} 个省级行政区，已收录 {len(by_province)} 个
      {f"（待采集 {pending_count} 个）" if pending_count else ""} · {local_total} 部现行有效地方性法规与规章。
     地图按数量着色，点击省份即可进入该省的分类页；南海诸岛见右下角小图。</p>
   </div>
-  <div class="filter-bar" data-filter-scope>
+  <div class="filter-bar">
     <div class="search">{ICON_SEARCH}<input data-filter type="search" placeholder="筛选省份，如「江苏」「内蒙古」…"></div>
     <div class="chip-row">
       <a class="chip" href="{href(base, "catalog/index.html")}">分类浏览</a>
     </div>
   </div>
-  <div class="map-wrap">
+  <div class="map-wrap" data-reveal>
     {render_map(counts, links=links)}
     <div class="map-legend">{render_legend(counts)}</div>
     <p class="map-note">地图为示意画法，边界以官方公布为准；颜色深浅表示法规数量。香港、澳门面积过小未在图上标注，可从下方区域列表进入。</p>
@@ -932,17 +962,17 @@ def render_region_pack(base: str, pack: Pack, categories: list[Category],
     listed = sum(1 for law in laws if law.shown and law.pack == pack.name)
     region = PROVINCE_REGION.get(pack.province, "")
     body = f"""
-<main class="container">
+<main class="container" data-filter-scope>
   <nav class="crumbs">
     <a href="{href(base, "index.html")}">首页</a><span class="sep"></span>
     <a href="{href(base, "region/index.html")}">地方法规</a><span class="sep"></span>
     <span>{esc(pack.province)}</span>
   </nav>
-  <div class="page-head">
+  <div class="page-head" data-reveal>
     <h1>{esc(pack.label)}</h1>
     <p class="desc">{esc(region)} · 共 {listed} 部，{len(items)} 个分类。</p>
   </div>
-  <div class="filter-bar" data-filter-scope>
+  <div class="filter-bar">
     <div class="search">{ICON_SEARCH}<input data-filter type="search" placeholder="筛选分类…"></div>
     <div class="chip-row">
       <a class="chip" href="{href(base, "region/index.html")}">返回地方法规</a>
@@ -953,6 +983,98 @@ def render_region_pack(base: str, pack: Pack, categories: list[Category],
 </main>
 """
     return shell(base, f"{pack.label} · 中国法律快查手册", body)
+
+
+def count_case_items(law: Law) -> int:
+    """批次文件里的案例件数：正文三级标题（### 案例…）的数量。"""
+    if law.md is None:
+        return 0
+    try:
+        text = law.md.read_text(encoding="utf-8")
+    except OSError:
+        return 0
+    return sum(1 for line in text.splitlines() if line.startswith("### "))
+
+
+def render_cases(base: str, laws: list[Law]) -> str:
+    """典型案例页：按领域分组的批次索引，另附最近发布列表。"""
+    batches = [law for law in laws if law.shown and law.level == "案例"]
+    item_counts = {law.id: count_case_items(law) for law in batches}
+    domains: dict[str, list[Law]] = {}
+    for law in batches:
+        domains.setdefault(law.category_name, []).append(law)
+    for items in domains.values():
+        items.sort(key=lambda item: (item.publish or "", item.name), reverse=True)
+    ordered = sorted(domains.items(), key=lambda item: (-len(item[1]), item[0]))
+
+    def latest(items: list[Law]) -> str:
+        dated = [law.publish for law in items if law.publish]
+        return max(dated) if dated else ""
+
+    cards = "".join(
+        f'<a class="case-card" href="{href(base, items[0].cat_url or "catalog/index.html")}"'
+        ' data-filter-item>'
+        f'<span class="cidx">{index:02d}</span>'
+        f'<span class="cname">{esc(name)}</span>'
+        f'<span class="cmeta">最新 {esc(latest(items))}</span>'
+        f'<span class="ccount">{len(items)} 批 · '
+        f'{sum(item_counts[law.id] for law in items):,} 件案例</span>'
+        "</a>"
+        for index, (name, items) in enumerate(ordered, 1)
+    )
+
+    recent = sorted((law for law in batches if law.publish),
+                    key=lambda law: law.publish or "", reverse=True)[:12]
+    recent_html = paginated_rows(base, recent) if recent else '<p class="empty">暂无内容</p>'
+    sections = "".join(
+        f'<section class="region-group" data-filter-group data-reveal>'
+        f'<h2>{esc(name)} <span class="badge badge--count">{len(items)}</span></h2>'
+        f'<div class="law-list">{paginated_rows(base, items)}</div></section>'
+        for name, items in ordered
+    )
+    stat_html = "".join(
+        f'<div class="stat"><div class="n" data-counter="{value}">{value:,}</div>'
+        f'<div class="l">{label}</div></div>'
+        for label, value in (("批次", len(batches)),
+                             ("案例", sum(item_counts.values())),
+                             ("领域", len(ordered)))
+    )
+    body = f"""
+<main class="container" data-filter-scope>
+  <nav class="crumbs">
+    <a href="{href(base, "index.html")}">首页</a><span class="sep"></span>
+    <span>典型案例</span>
+  </nav>
+  <div class="page-head" data-reveal>
+    <h1>典型案例</h1>
+    <p class="desc">收录最高人民法院、最高人民检察院及各部委发布的典型案例批次，
+     按领域分组，每批一档、正文含案例全文。</p>
+  </div>
+  <div class="stats" data-reveal>{stat_html}</div>
+  <div class="filter-bar">
+    <div class="search">{ICON_SEARCH}<input data-filter type="search"
+      placeholder="筛选领域或批次名，如「劳动争议」「知识产权」…"></div>
+    <div class="chip-row">
+      <a class="chip" href="{href(base, "catalog/index.html")}">分类浏览</a>
+      <a class="chip" href="{href(base, "search/index.html")}">关键词检索</a>
+    </div>
+  </div>
+  <section class="section">
+    <div class="section-head"><h2>按领域浏览</h2><span class="more">共 {len(ordered)} 个领域</span></div>
+    <div class="case-grid" data-filter-group data-reveal>{cards}</div>
+  </section>
+  <section class="section">
+    <div class="section-head"><h2>最近发布</h2><a class="more" href="#all-batches">全部批次 ↓</a></div>
+    <div class="law-list" data-filter-group data-reveal>{recent_html}</div>
+  </section>
+  <section class="section" id="all-batches">
+    <div class="section-head"><h2>全部批次</h2><span class="more">共 {len(batches)} 批</span></div>
+    {sections}
+  </section>
+</main>
+"""
+    return shell(base, "典型案例 · 中国法律快查手册", body,
+                 description="最高人民法院、最高人民检察院及各部委发布的典型案例批次汇编，按领域分组浏览。")
 
 
 def render_category(base: str, category: Category, laws: list[Law]) -> str:
@@ -976,7 +1098,7 @@ def render_category(base: str, category: Category, laws: list[Law]) -> str:
     <a href="{href(base, "catalog/index.html")}">全部分类</a><span class="sep"></span>
     <span>{esc(category.name)}</span>
   </nav>
-  <div class="page-head">
+  <div class="page-head" data-reveal>
     <h1>{esc(category.name)}</h1>
     <p class="desc">{esc(category.folder)} · 共 {len(rows)} 部{(" · " + "、".join(sorted(levels))) if levels else ""}</p>
   </div>
@@ -984,7 +1106,7 @@ def render_category(base: str, category: Category, laws: list[Law]) -> str:
     <div class="search">{ICON_SEARCH}<input type="search" placeholder="在本分类内筛选…" data-filter></div>
     <div class="chip-row">{''.join(chips)}</div>
   </div>
-  <div class="law-list" data-category-list>
+  <div class="law-list" data-category-list data-reveal>
     {paginated_rows(base, rows) if rows else '<p class="empty">这个分类还没有收录法规</p>'}
   </div>
 </main>
@@ -1102,7 +1224,7 @@ def render_law(base: str, law: Law, by_id: dict[str, Law], by_url: dict[str, Law
             blocks.append(jump)
         if article_index:
             blocks.append(_article_index_html(article_index))
-        toc_html = f'<aside class="toc">{"".join(blocks)}</aside>'
+        toc_html = f'<aside class="toc" data-reveal>{"".join(blocks)}</aside>'
 
     info_block = f'<div class="law-info">{info_html}</div>' if info_html else ""
 
@@ -1140,7 +1262,7 @@ def render_law(base: str, law: Law, by_id: dict[str, Law], by_url: dict[str, Law
   <div class="law-layout{" law-layout--full" if not toc_html else ""}">
     {toc_html}
     <article class="law">
-      <header class="law-head">
+      <header class="law-head" data-reveal>
         <div class="law-status">
           <span class="badge badge--{law.status}">{STATUS_LABELS[law.status]}</span>
           <span class="badge badge--level">{esc(law.level)}</span>
@@ -1274,15 +1396,15 @@ def render_exam(base: str, groups: list[dict], overview: dict) -> str:
                 )
         open_attr = " open" if index == 0 else ""
         sections.append(
-            f'<details class="exam-group" data-filter-group{open_attr}>'
+            f'<details class="exam-group" data-filter-group data-reveal{open_attr}>'
             f'<summary><span class="caret">▸</span><span>{esc(group["name"])}</span>'
             f'<span class="exam-group-meta">{matched}/{len(entries)} 已匹配</span></summary>'
             f'<ul class="exam-entries">{"".join(rows)}</ul></details>'
         )
 
     body = f"""
-<main class="container">
-  <div class="page-head">
+<main class="container" data-filter-scope>
+  <div class="page-head" data-reveal>
     <h1>法考汇编</h1>
     <p class="desc">对照国家统一法律职业资格考试主观题机考法规检索库整理的分组清单，点击已匹配条目查看本地收录的法规全文。</p>
     <div class="exam-stats">
@@ -1292,7 +1414,7 @@ def render_exam(base: str, groups: list[dict], overview: dict) -> str:
       <span><strong>{overview["unmatched"]}</strong>未收录</span>
     </div>
   </div>
-  <div class="filter-bar" data-filter-scope>
+  <div class="filter-bar">
     <div class="search">{ICON_SEARCH}<input data-filter type="search" placeholder="筛选分组或法规名…"></div>
     <div class="chip-row">
       <a class="chip" href="{href(base, "catalog/index.html")}">分类浏览</a>
@@ -1480,6 +1602,7 @@ def build(root: Path, out: Path, base: str = "", source: str = "", with_sitemap:
     for category in categories:
         write_file(out / category.url, render_category(base, category, laws))
     write_file(out / "exam/index.html", render_exam(base, groups, exam_overview))
+    write_file(out / "cases/index.html", render_cases(base, laws))
     write_file(out / "region/index.html", render_region(base, packs, categories, laws))
     for pack in packs:
         if pack.province:
@@ -1508,7 +1631,7 @@ def build(root: Path, out: Path, base: str = "", source: str = "", with_sitemap:
     if with_sitemap:
         urls = [href(base, "index.html"), href(base, "catalog/index.html"),
                 href(base, "exam/index.html"), href(base, "region/index.html"),
-                href(base, "search/index.html")]
+                href(base, "cases/index.html"), href(base, "search/index.html")]
         urls += [href(base, c.url) for c in categories]
         urls += [href(base, p.url) for p in packs if p.province]
         urls += [href(base, law.url) for law in laws]

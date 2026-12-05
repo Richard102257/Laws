@@ -589,4 +589,105 @@
     }, { passive: true });
     backTop.addEventListener("click", function () { window.scrollTo({ top: 0, behavior: "smooth" }); });
   }
+
+  /* ---------- 典藏版：进度、显现、拆字、计数 ---------- */
+
+  var reduceMotion = !!(window.matchMedia
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  function onScrollFrame() {
+    var doc = document.documentElement;
+    var top = doc.scrollTop || window.scrollY || 0;
+    var max = doc.scrollHeight - doc.clientHeight;
+    if (progress) progress.style.transform = "scaleX(" + (max > 0 ? Math.min(1, top / max) : 0) + ")";
+    var bar = $(".topbar");
+    if (bar) bar.classList.toggle("is-scrolled", top > 8);
+    if (backTop) backTop.classList.toggle("show", top > 600);
+  }
+
+  var progress = $(".scroll-progress");
+  window.addEventListener("scroll", onScrollFrame, { passive: true });
+  window.addEventListener("resize", onScrollFrame);
+  onScrollFrame();
+
+  /* 首屏标题逐字浮现 */
+  var splitEl = $("[data-split]");
+  if (splitEl) {
+    var title = splitEl.textContent;
+    splitEl.setAttribute("aria-label", title);
+    splitEl.textContent = "";
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < title.length; i++) {
+      var ch = document.createElement("span");
+      ch.className = "ch";
+      ch.setAttribute("aria-hidden", "true");
+      ch.style.setProperty("--i", String(i));
+      ch.textContent = title.charAt(i);
+      frag.appendChild(ch);
+    }
+    splitEl.appendChild(frag);
+    // 等浏览器画完首帧再点亮，避免与页面进入动画抢拍
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { splitEl.classList.add("is-in"); });
+    });
+  }
+
+  /* 滚动显现：同一组内按顺序错峰 */
+  var revealEls = $$("[data-reveal]");
+  if (revealEls.length) {
+    if (reduceMotion || !("IntersectionObserver" in window)) {
+      revealEls.forEach(function (el) { el.classList.add("is-in"); });
+    } else {
+      var revealIO = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var el = entry.target;
+          var siblings = el.parentElement
+            ? Array.prototype.filter.call(el.parentElement.children, function (node) {
+                return node.hasAttribute && node.hasAttribute("data-reveal");
+              })
+            : [el];
+          var index = Math.max(siblings.indexOf(el), 0);
+          el.style.transitionDelay = Math.min(index, 8) * 70 + "ms";
+          el.classList.add("is-in");
+          revealIO.unobserve(el);
+        });
+      }, { rootMargin: "0px 0px -8% 0px", threshold: 0.05 });
+      revealEls.forEach(function (el) { revealIO.observe(el); });
+    }
+  }
+
+  /* 统计数字滚动 */
+  function formatCount(value) {
+    return value.toLocaleString("en-US");
+  }
+  var counters = $$("[data-counter]");
+  if (counters.length) {
+    var playCounter = function (el) {
+      var target = parseInt(el.getAttribute("data-counter"), 10);
+      if (isNaN(target)) return;
+      if (reduceMotion) { el.textContent = formatCount(target); return; }
+      var duration = 1100, start = null;
+      var tick = function (stamp) {
+        if (start === null) start = stamp;
+        var t = Math.min((stamp - start) / duration, 1);
+        var eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = formatCount(Math.round(target * eased));
+        if (t < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    if (!("IntersectionObserver" in window)) {
+      counters.forEach(playCounter);
+    } else {
+      var countIO = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          playCounter(entry.target);
+          countIO.unobserve(entry.target);
+        });
+      }, { threshold: 0.4 });
+      counters.forEach(function (el) { countIO.observe(el); });
+    }
+  }
 })();
