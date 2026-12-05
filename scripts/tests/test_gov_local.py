@@ -195,5 +195,13 @@ class ClassifyContentTest(unittest.TestCase):
                          "http→https 跳转桩")
         self.assertEqual(classify_content(b"<html><body>wafdirection</body></html>"), "JS 验证页")
         self.assertEqual(classify_content("无效的访问地址".encode()), "失效页")
+        for text in ("页面找不到了", "链接不存在或已删除", "页面缓冲中"):
+            self.assertEqual(classify_content(text.encode()), "失效页")
+        self.assertEqual(classify_content(b"<html>Link does not exist</html>"), "失效页")
         self.assertEqual(classify_content(b"<html></html>"), "内容过少")
+        # 正文页里出现 window.location.protocol 是正常的，不应当成跳转桩
+        self.assertNotEqual(classify_content(
+            ('<html><body><div>' + '正文' * 300 +
+             '</div><script>window.location.protocol</script></body></html>').encode()),
+            "http→https 跳转桩")
         self.assertIsNone(classify_content(VALID_HTML))

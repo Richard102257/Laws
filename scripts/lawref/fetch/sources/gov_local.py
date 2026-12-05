@@ -34,7 +34,10 @@ HTML_MAGIC = (b"<!doctype html", b"<html", b"<head", b"<body", b"<?xml")
 HTTPS_STUB_MARKERS = (b"targetprotocol", b"window.location.protocol")
 CHALLENGE_MARKERS = (b"wafdirection", b"environment checking", b"antiy",
                      b"browserschallenge", b"window.location.reload")
-INVALID_MARKERS = ("无效的访问地址".encode(), "页面不存在".encode())
+INVALID_MARKERS = (
+    "无效的访问地址".encode(), "页面不存在".encode(), "页面找不到了".encode(),
+    "链接不存在或已删除".encode(), b"Link does not exist", "页面缓冲中".encode(),
+)
 CONTENT_TAGS = (b"<div", b"<p", b"<table", b"<br", b"<span", b"<font")
 MIN_CONTENT = 400
 
@@ -46,7 +49,10 @@ def classify_content(raw: bytes) -> str | None:
         return "JS 验证页"
     if any(marker in raw for marker in INVALID_MARKERS):
         return "失效页"
-    if any(marker in low for marker in HTTPS_STUB_MARKERS):
+    # 正文页里也可能出现 window.location.protocol（老站判断协议用），
+    # 只有没有正文标签时才算跳转桩，否则宜昌等站的正常页面会被误判
+    if (any(marker in low for marker in HTTPS_STUB_MARKERS)
+            and not any(tag in low for tag in CONTENT_TAGS)):
         return "http→https 跳转桩"
     if len(raw) < MIN_CONTENT:
         return "内容过少"
