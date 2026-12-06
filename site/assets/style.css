@@ -267,8 +267,9 @@ button { font: inherit; color: inherit; }
 .common-list .meta { font-size: 13px; color: var(--faint); white-space: nowrap; }
 .common-list a:hover .nm { color: var(--primary); }
 
-/* 专题入口 */
-.topic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; }
+/* 专题入口：五张卡片，桌面 3 列（3+2），窄屏 2 列，手机 1 列 */
+.topic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .topic {
   position: relative; display: flex; flex-direction: column; gap: 4px;
   border: 1px solid var(--line); background: var(--panel);

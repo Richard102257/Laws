@@ -754,6 +754,12 @@ def render_home(base: str, packs: list[Pack], laws: list[Law], categories: list[
   <div class="home-layout">
     <div class="home-main">
       <section class="section" data-reveal>
+        <div class="section-head"><h2>专题入口</h2></div>
+        <p class="section-hint">五条常用路径，覆盖地域、案例、考试与司法解释。</p>
+        <div class="topic-grid">{topic_html}</div>
+      </section>
+
+      <section class="section" data-reveal>
         <div class="fav-panel" id="fav-panel">
           <div class="section-head"><h2>我的收藏</h2></div>
           <div class="row-list" id="fav-list"></div>
@@ -764,12 +770,6 @@ def render_home(base: str, packs: list[Pack], laws: list[Law], categories: list[
         <div class="section-head"><h2>常用法规</h2><a class="more" href="{href(base, "catalog/index.html")}">全部分类 →</a></div>
         <p class="section-hint">最高频的十二部，依使用频次为序；民法典按编拆分收录。</p>
         <ul class="common-list">{common_html}</ul>
-      </section>
-
-      <section class="section" data-reveal>
-        <div class="section-head"><h2>专题入口</h2></div>
-        <p class="section-hint">五条常用路径，覆盖地域、案例、考试与司法解释。</p>
-        <div class="topic-grid">{topic_html}</div>
       </section>
     </div>
 
