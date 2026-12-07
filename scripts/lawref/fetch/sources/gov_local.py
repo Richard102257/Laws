@@ -263,11 +263,32 @@ class GovLocalRegulationProvider(GovRegulationDatabaseProvider):
                 if status is not None and status not in WAF_STATUS:
                     raise
                 if attempt == len(WAF_DELAYS):
+                    # 静态下载被 WAF/JS 挑战挡住：改用浏览器（有 cookie 会话，必要时开有头窗口）
+                    rendered = await self._browser_fetch(url, host)
+                    if rendered is not None:
+                        return rendered
                     raise
                 delay = _retry_after(getattr(e, "headers", None)) or WAF_DELAYS[attempt]
                 _block_host(host, delay, f"返回 {status}" if status else str(e))
                 await _warm_up(scheme, host)
         raise AssertionError("unreachable")
+
+    async def _browser_fetch(self, url: str, host: str) -> Path | None:
+        """浏览器兜底：cookie/JS 挑战页渲染后写进缓存，再走解析。"""
+        html = await browser.render_html(url, headers=page_headers(url))
+        if not html or len(html.encode("utf-8")) < MIN_CONTENT:
+            return None
+        path = self.cache.path_of(url, CacheType.HTML, cache_filename(url))
+        if path.suffix.lower() not in HTML_SUFFIXES:
+            path = path.with_suffix(".html")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(html, encoding="utf-8")
+        label = classify_content(path.read_bytes())
+        if label:
+            tqdm.tqdm.write(f"{host} 浏览器渲染仍是{label}：{url}", file=sys.stderr)
+            path.unlink(missing_ok=True)
+            return None
+        return path
 
     async def _download_checked(self, url: str, host: str) -> Path:
         """下载并确认拿到的是正文；坏响应删掉缓存，让下次重跑还有机会。"""
