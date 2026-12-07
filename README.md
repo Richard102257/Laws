@@ -8,6 +8,58 @@ draft: true
 
  - [LawRefBook](https://github.com/RanKKI/LawRefBook) 是原生 iOS 应用，使用 SwiftUI 构建。
 
+## Fork 说明（dev-site 相对上游的差异）
+
+本分支在上游基础上做了三件事：**扩充地方政府规章采集**、**加入 Web 管理端与静态查询站**、**把反爬对抗做成可复用的策略**。`master` 保持与上游一致，所有改动都在 `dev-site`。
+
+### 1. 采集来源（按优先级）
+
+1. **地方站原文**（各地政府/司法局网站）：地方政府规章正文主源；
+2. **司法部镜像**（`www.moj.gov.cn` 地方政府规章栏目，约 1 万条索引）：地方站失效/残缺时救回全文；
+3. **国家规章库摘要**（`sousuoht.www.gov.cn`）：提供总目录与正文分块，用于发现缺失、补齐缺句；
+4. **网页档案馆**：死链兜底（默认关，`LAWS_WAYBACK=1` 打开）。
+
+> 国家法律法规数据库 `flk.npc.gov.cn` 主要用于法律/行政法规/司法解释，不系统收录地方政府规章。
+
+### 2. 双通道抓取与 GUI 采集
+
+同一条目先走**静态 HTTP**，被拦截再逐级升级（`scripts/lawref/fetch/strategy.py`）：
+
+- 403/405/412/521 WAF → 带 cookie 静态 → **无头浏览器** → **有头浏览器（GUI Chromium + cookie 持久化）**；
+- JS 挑战/空壳页直接上浏览器，检测到「环境与安全性检查」会自动等待刷新重试；
+- 404/死链不换通道、直接换来源。
+
+相关开关：`LAWS_BROWSER_MODE=auto|headless|headed`、`LAWS_BROWSER_PROFILE=<目录>`、`LAWS_NO_BROWSER=1`、`LAWS_WAYBACK=1`。
+
+### 3. 新增/改动的文件
+
+| 文件 | 作用 |
+|---|---|
+| `scripts/lawref/fetch/strategy.py` | 来源阶梯 × 通道阶梯、失败分类与升级路径、预算控制 |
+| `scripts/lawref/fetch/browser.py` | 无头/有头渲染、cookie 持久化、挑战页重试 |
+| `scripts/lawref/fetch/sources/gov_local.py` | 地方政府规章数据源：WAF 退避、浏览器兜底、档案馆兜底 |
+| `scripts/web/`（app/db/runner + static） | Web 管理端：概览、内容库、法考汇编、采集任务、设置 |
+| `site/build_site.py`、`site/assets/` | 静态查询站「靛蓝文库 · 典藏版」，GitHub Actions 发布到 Pages |
+| `scripts/tests/test_strategy.py` | 采集策略单测 |
+
+### 4. 地址
+
+| 用途 | 地址 |
+|---|---|
+| **查询站（线上）** | https://richard102257.github.io/Laws/ |
+| **Web 管理端（本地）** | http://127.0.0.1:8000/ （`laws serve`，默认 admin / admin123） |
+
+查询站由 GitHub Actions 从 `dev-site` 自动构建发布；管理端直接读仓库里的 `db.sqlite3` 与各 `DLC/*/db.sqlite3`。
+
+### 5. 使用
+
+```sh
+laws serve                    # 启动 Web 管理端（默认 127.0.0.1:8000）
+laws download-local <地区>    # 采集地方政府规章（自动走上述策略）
+laws organize --apply         # 整理入仓
+laws db update                # 重建数据库
+```
+
 ## 贡献指南
 
 工具都在 `scripts/` 下，是一个 Python 包，命令行入口是 `laws`。在仓库根目录：
