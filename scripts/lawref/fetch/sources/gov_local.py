@@ -7,6 +7,7 @@
 """
 import asyncio
 import hashlib
+import os
 import re
 import sys
 import time
@@ -17,6 +18,7 @@ import aiohttp
 import tqdm
 
 from lawref.fetch import browser, net
+from lawref.fetch import strategy
 from lawref.fetch.cache import CacheType
 from lawref.fetch.errors import DeadLinkError, EmptyContentError
 from lawref.fetch.models import LawItem, Page
@@ -257,6 +259,11 @@ class GovLocalRegulationProvider(GovRegulationDatabaseProvider):
                 url = f"https://{url.split('://', 1)[-1]}"
                 continue
             except DeadLinkError:
+                # 死链不换通道，换来源：允许时试网页档案馆（策略阶梯的下一级）
+                if os.environ.get("LAWS_WAYBACK", "").lower() in ("1", "true", "yes"):
+                    archived = await self._wayback_fetch(url)
+                    if archived is not None:
+                        return archived
                 raise
             except (EmptyContentError, aiohttp.ClientResponseError) as e:
                 status = getattr(e, "status", None)
@@ -275,7 +282,8 @@ class GovLocalRegulationProvider(GovRegulationDatabaseProvider):
 
     async def _browser_fetch(self, url: str, host: str) -> Path | None:
         """浏览器兜底：cookie/JS 挑战页渲染后写进缓存，再走解析。"""
-        html = await browser.render_html(url, headers=page_headers(url))
+        html = await browser.render_html(url, headers=page_headers(url),
+                                         headed=strategy.prefer_headed())
         if not html or len(html.encode("utf-8")) < MIN_CONTENT:
             return None
         path = self.cache.path_of(url, CacheType.HTML, cache_filename(url))
@@ -286,6 +294,16 @@ class GovLocalRegulationProvider(GovRegulationDatabaseProvider):
         label = classify_content(path.read_bytes())
         if label:
             tqdm.tqdm.write(f"{host} 浏览器渲染仍是{label}：{url}", file=sys.stderr)
+            path.unlink(missing_ok=True)
+            return None
+        return path
+
+    async def _wayback_fetch(self, url: str) -> Path | None:
+        """网页档案馆兜底（默认关闭，LAWS_WAYBACK=1 打开）。"""
+        path = await self.cache.download(strategy.wayback_url(url), CacheType.HTML,
+                                         headers={"User-Agent": GovRegulationDatabaseProvider.HEADERS["User-Agent"]},
+                                         filename=cache_filename(url))
+        if classify_content(path.read_bytes()):
             path.unlink(missing_ok=True)
             return None
         return path
