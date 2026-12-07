@@ -38,11 +38,19 @@ draft: true
 | `scripts/lawref/fetch/strategy.py` | 来源阶梯 × 通道阶梯、失败分类与升级路径、预算控制 |
 | `scripts/lawref/fetch/browser.py` | 无头/有头渲染、cookie 持久化、挑战页重试 |
 | `scripts/lawref/fetch/sources/gov_local.py` | 地方政府规章数据源：WAF 退避、浏览器兜底、档案馆兜底 |
+| `scripts/lawref/fetch/sources/guide_case.py` / `jc_case.py` / `xzal_case.py` | **案例采集**（上游没有）：最高法/最高检指导性案例、安全生产行刑衔接典型案例、行政复议及司法行政指导案例 |
 | `scripts/web/`（app/db/runner + static） | Web 管理端：概览、内容库、法考汇编、采集任务、设置 |
 | `site/build_site.py`、`site/assets/` | 静态查询站「靛蓝文库 · 典藏版」，GitHub Actions 发布到 Pages |
-| `scripts/tests/test_strategy.py` | 采集策略单测 |
+| `scripts/tests/test_strategy.py` 等 | 采集策略与案例抓取单测 |
 
-### 4. 地址
+### 4. 内容扩充（相对上游）
+
+- **地方政府规章**：从国家规章库目录出发，逐省补采正文，并收录新版/修订版；
+- **指导案例**：最高法指导性案例（第 1—279 号）、最高检指导性案例（检例第 1—266 号）；
+- **典型案例**：最高法「典型案例发布」栏目（279 批）、五部门安全生产行刑衔接典型案例、行政复议及司法行政指导案例等，按主题分类入库；
+- **法考汇编**：觉晓法考法律汇编的大/细分组结构，并按名称匹配本地法规。
+
+### 5. 地址
 
 | 用途 | 地址 |
 |---|---|
@@ -51,7 +59,7 @@ draft: true
 
 查询站由 GitHub Actions 从 `dev-site` 自动构建发布；管理端直接读仓库里的 `db.sqlite3` 与各 `DLC/*/db.sqlite3`。
 
-### 5. 使用
+### 6. 使用
 
 ```sh
 laws serve                    # 启动 Web 管理端（默认 127.0.0.1:8000）
