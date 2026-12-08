@@ -65,8 +65,12 @@ draft: true
 laws serve                    # 启动 Web 管理端（默认 127.0.0.1:8000）
 laws download-local <地区>    # 采集地方政府规章（自动走上述策略）
 laws organize --apply         # 整理入仓
-laws db update                # 重建数据库
+laws db update                # 重建数据库（含「同时废止」自动失效）
+laws repeals [公告文件|目录|URL...]   # 扫描废止/失效公告，比对并标记（--apply 才写库）
+laws repeals --catalog        # 扫国家规章库目录，找未收录的废止/失效类公告
 ```
+
+**废止/失效的处理方式**：`db update` 会解析正文里的「（同时）废止《X》」和决定里的废止名单，自动把 X 的最新版本 `valid_to` 设为该决定生效日并建立 abolishes 关系；单独的废止公告可用 `laws repeals` 补漏。已配置每日 03:30（Asia/Shanghai）自动跑 `db update` + `repeals --catalog`。
 
 ## 贡献指南
 
