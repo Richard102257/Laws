@@ -129,10 +129,15 @@ def process(index: Index, source: str, content: str, apply_: bool = False) -> li
 @click.option("--apply", "apply_", is_flag=True, help="把比对结果写库（设置失效日、建立 abolishes 关系）")
 @click.option("--catalog", is_flag=True, help="改为扫国家规章库目录里的废止/失效类公告（只报告，不写库）")
 @click.option("--json", "as_json", is_flag=True, help="以 JSON 输出")
-def repeals(sources, apply_, catalog, as_json):
+@click.option("--mirror", is_flag=True, help="同时列出镜像站「现行有效」但仓库没有的条目（疑似缺漏）")
+def repeals(sources, apply_, catalog, as_json, mirror):
     """扫描废止/失效公告并与数据库比对；--apply 时才标记失效。"""
     if catalog:
         return _catalog()
+    if mirror:
+        _mirror_diff()
+        if not sources:
+            return None
 
     databases = all_databases()
     index = Index(databases)
@@ -147,6 +152,26 @@ def repeals(sources, apply_, catalog, as_json):
                 if r["status"] != "库里没有" else ""
             click.echo(f"{r['status']:6s} {r['name'][:36]:38s} {r.get('date') or '-':12s} {extra}")
     return None
+
+
+def _mirror_diff() -> None:
+    """镜像站「现行有效」但仓库没有的条目（可能缺漏，需人工核对）。"""
+    from lawref.cli.mirrors import _cache_path, _load
+
+    path = _cache_path()
+    if not path.exists():
+        click.echo(f"镜像索引不存在，请先运行 laws mirrors build-index（{path}）", err=True)
+        return
+    from lawref.text import short_title
+
+    repo = {_normalize_name(k) for k in __import__("lawref.fetch.pipeline", fromlist=["known_laws"]).known_laws()}
+    hits = [(t, e) for t, e in sorted(_load().entries.items())
+            if "现行有效" in e.status and short_title(t) not in repo]
+    click.echo(f"镜像「现行有效」而仓库缺失：{len(hits)} 条")
+    for title, entry in hits[:200]:
+        click.echo(f"{entry.region}\t{title}\t{entry.url}")
+    if len(hits) > 200:
+        click.echo(f"…… 其余 {len(hits) - 200} 条略")
 
 
 def _catalog() -> None:

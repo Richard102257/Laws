@@ -259,7 +259,11 @@ class GovLocalRegulationProvider(GovRegulationDatabaseProvider):
                 url = f"https://{url.split('://', 1)[-1]}"
                 continue
             except DeadLinkError:
-                # 死链不换通道，换来源：允许时试网页档案馆（策略阶梯的下一级）
+                # 死链不换通道，先试镜像站（再不行试网页档案馆）
+                if os.environ.get("LAWS_MIRROR", "").lower() not in ("0", "false", "no"):
+                    mirrored = await self._mirror_fetch(item, url)
+                    if mirrored is not None:
+                        return mirrored
                 if os.environ.get("LAWS_WAYBACK", "").lower() in ("1", "true", "yes"):
                     archived = await self._wayback_fetch(url)
                     if archived is not None:
@@ -297,6 +301,34 @@ class GovLocalRegulationProvider(GovRegulationDatabaseProvider):
             path.unlink(missing_ok=True)
             return None
         return path
+
+    async def _mirror_fetch(self, item, url: str) -> Path | None:
+        """镜像站兜底：仅在正文看起来完整时采用（镜像页通常只放前几条）。"""
+        import html as _html
+        import json as _json
+
+        from lawref.fetch.sources import mirrors
+
+        cache = Path.home() / ".lawref" / "mirrors-devnors.json"
+        if not cache.exists():
+            return None
+        try:
+            index = mirrors.MirrorIndex.from_json(_json.loads(cache.read_text(encoding="utf-8")))
+        except Exception:
+            return None
+        hits = index.search(item.title)
+        if not hits:
+            return None
+        prefix = item.title[:12]
+        entry = next((e for t, e in hits if t.startswith(prefix)), hits[0][1])
+        text = await mirrors.fetch_text(entry.url)
+        if len(text) < 2000 or not re.search(r"(同时废止|自.{1,12}起施行|现予公布)", text):
+            return None
+        out = self.cache.path_of(url, CacheType.HTML, cache_filename(url)).with_suffix(".html")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(
+            f"<html><body><pre>{_html.escape(text)}</pre></body></html>", encoding="utf-8")
+        return out
 
     async def _wayback_fetch(self, url: str) -> Path | None:
         """网页档案馆兜底（默认关闭，LAWS_WAYBACK=1 打开）。"""
