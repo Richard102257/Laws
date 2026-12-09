@@ -165,8 +165,11 @@ def _mirror_diff() -> None:
     from lawref.text import short_title
 
     repo = {_normalize_name(k) for k in __import__("lawref.fetch.pipeline", fromlist=["known_laws"]).known_laws()}
+    from lawref.fetch.sources.mirrors import kind_of
+
     hits = [(t, e) for t, e in sorted(_load().entries.items())
-            if "现行有效" in e.status and short_title(t) not in repo]
+            if "现行有效" in e.status and kind_of(t) == "地方政府规章"
+            and short_title(t) not in repo]
     click.echo(f"镜像「现行有效」而仓库缺失：{len(hits)} 条")
     for title, entry in hits[:200]:
         click.echo(f"{entry.region}\t{title}\t{entry.url}")

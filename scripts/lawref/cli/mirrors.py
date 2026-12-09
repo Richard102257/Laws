@@ -93,9 +93,12 @@ def fetch_cmd(target, save):
 @mirrors.command("diff")
 @click.option("--region", "regions", multiple=True, help="只看这些市的条目")
 @click.option("--valid-only", is_flag=True, help="只看标注「现行有效」的")
-def diff_cmd(regions, valid_only):
+@click.option("--kind", type=click.Choice(["all", "rule", "local"]), default="all",
+              help="rule=地方政府规章（我们的目标），local=地方性法规（条例）")
+def diff_cmd(regions, valid_only, kind):
     """和仓库比对：镜像站有、仓库没有的（疑似缺失/被清理）。"""
     from lawref.fetch.pipeline import known_laws
+    from lawref.fetch.sources.mirrors import kind_of
     from lawref.text import short_title
 
     repo = set(known_laws())
@@ -103,6 +106,8 @@ def diff_cmd(regions, valid_only):
         if regions and entry.region not in regions:
             continue
         if valid_only and "现行有效" not in entry.status:
+            continue
+        if kind != "all" and kind_of(title) != ("地方性法规" if kind == "local" else "地方政府规章"):
             continue
         if short_title(title) in repo:
             continue

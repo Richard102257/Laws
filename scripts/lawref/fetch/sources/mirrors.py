@@ -35,6 +35,11 @@ async def _get(url: str) -> str:
         return rendered
 
 
+def kind_of(title: str) -> str:
+    """按标题粗判：含「条例」多为地方性法规，其余按地方政府规章。"""
+    return "地方性法规" if "条例" in title else "地方政府规章"
+
+
 @dataclass
 class MirrorEntry:
     url: str
