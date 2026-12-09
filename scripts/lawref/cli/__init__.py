@@ -7,6 +7,7 @@ from lawref.cli import fetch
 from lawref.cli.db import db
 from lawref.cli.exam import exam_sync
 from lawref.cli.lint import lint
+from lawref.cli.mirrors import mirrors
 from lawref.cli.organize import organize
 from lawref.cli.repeals import repeals
 from lawref.cli.release import release
@@ -28,7 +29,7 @@ def shell():
         sys.exit(code)
 
 
-for command in (*fetch.COMMANDS, exam_sync, organize, lint, db, report, merge_duplicates, release, serve, snapshot, repeals):
+for command in (*fetch.COMMANDS, exam_sync, organize, lint, db, report, merge_duplicates, release, serve, snapshot, repeals, mirrors):
     cli.add_command(command)
 
 
