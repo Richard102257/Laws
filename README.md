@@ -68,6 +68,9 @@ laws organize --apply         # 整理入仓
 laws db update                # 重建数据库（含「同时废止」自动失效）
 laws repeals [公告文件|目录|URL...]   # 扫描废止/失效公告，比对并标记（--apply 才写库）
 laws repeals --catalog        # 扫国家规章库目录，找未收录的废止/失效类公告
+laws mirrors build-index --region 安徽   # 爬镜像站索引（标题→详情页）
+laws mirrors search 国土资源             # 在镜像索引里查链接
+laws mirrors fetch <URL|/law/...>        # 抓镜像详情页正文（静态失败走浏览器）
 ```
 
 **废止/失效的处理方式**：`db update` 会解析正文里的「（同时）废止《X》」和决定里的废止名单，自动把 X 的最新版本 `valid_to` 设为该决定生效日并建立 abolishes 关系；单独的废止公告可用 `laws repeals` 补漏。已配置每日 03:30（Asia/Shanghai）自动跑 `db update` + `repeals --catalog`。
